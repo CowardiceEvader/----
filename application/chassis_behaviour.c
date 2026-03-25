@@ -254,7 +254,8 @@ void chassis_behaviour_mode_set(chassis_move_t *chassis_move_mode)
     }
     else if (switch_is_up(chassis_move_mode->chassis_RC->rc.s[CHASSIS_MODE_CHANNEL]))
     {
-        chassis_behaviour_mode = CHASSIS_INFANTRY_FOLLOW_GIMBAL_YAW;
+        //右拨杆上拨改为不跟随云台（原为跟随云台旋转），拨弹功能已移至shoot模块
+        chassis_behaviour_mode = CHASSIS_NO_FOLLOW_YAW;
 //		chassis_behaviour_mode = CHASSIS_ENGINEER_FOLLOW_CHASSIS_YAW;
     }
 

@@ -121,7 +121,10 @@ typedef struct
     int16_t given_current;
     int8_t ecd_count;
 	
+	fp32 dual_speed;
+	fp32 dual_speed_set;
 	fp32 dual_angle;
+	int16_t dual_given_current;
 
     bool_t press_l;
     bool_t press_r;
@@ -143,6 +146,7 @@ typedef struct
 } shoot_control_t;
 
 //由于射击和云台使用同一个can的id故也射击任务在云台任务中执行
+extern shoot_control_t shoot_control;
 extern void shoot_init(void);
 extern int16_t shoot_control_loop(void);
 

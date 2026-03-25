@@ -116,10 +116,13 @@ void shoot_init(void)
 	shoot_control.dual_angle = shoot_control.shoot_dual_motor_measure->ecd * MOTOR_ECD_TO_ANGLE;
 
     shoot_control.given_current = 0;
+    shoot_control.dual_given_current = 0;
     shoot_control.move_flag = 0;
     shoot_control.set_angle = shoot_control.angle;
     shoot_control.speed = 0.0f;
     shoot_control.speed_set = 0.0f;
+    shoot_control.dual_speed = 0.0f;
+    shoot_control.dual_speed_set = 0.0f;
     shoot_control.key_time = 0;
 }
 
@@ -187,6 +190,7 @@ int16_t shoot_control_loop(void)
     {
         shoot_laser_off();
         shoot_control.given_current = 0;
+        shoot_control.dual_given_current = 0;
         //摩擦轮需要一个个斜波开启，不能同时直接开启，否则可能电机不转
         ramp_calc(&shoot_control.fric1_ramp, -SHOOT_FRIC_PWM_ADD_VALUE);
         ramp_calc(&shoot_control.fric2_ramp, -SHOOT_FRIC_PWM_ADD_VALUE);
@@ -200,9 +204,14 @@ int16_t shoot_control_loop(void)
         //计算拨弹轮电机PID
         PID_calc(&shoot_control.trigger_motor_pid, shoot_control.speed, shoot_control.speed_set);
         shoot_control.given_current = (int16_t)(shoot_control.trigger_motor_pid.out);
+        //计算双拨弹轮电机PID，使用相同的速度设定
+        shoot_control.dual_speed_set = shoot_control.speed_set;
+        PID_calc(&shoot_control.trigger_dual_motor_pid, shoot_control.dual_speed, shoot_control.dual_speed_set);
+        shoot_control.dual_given_current = (int16_t)(shoot_control.trigger_dual_motor_pid.out);
         if(shoot_control.shoot_mode < SHOOT_READY_BULLET)
         {
             shoot_control.given_current = 0;
+            shoot_control.dual_given_current = 0;
         }
         //摩擦轮需要一个个斜波开启，不能同时直接开启，否则可能电机不转
         ramp_calc(&shoot_control.fric1_ramp, SHOOT_FRIC_PWM_ADD_VALUE);
@@ -301,6 +310,11 @@ static void shoot_set_mode(void)
         {
             shoot_control.shoot_mode = SHOOT_CONTINUE_BULLET;
         }
+        //右拨杆上拨，进入连续拨弹模式
+        else if (switch_is_up(shoot_control.shoot_rc->rc.s[0]))
+        {
+            shoot_control.shoot_mode = SHOOT_CONTINUE_BULLET;
+        }
         else if(shoot_control.shoot_mode == SHOOT_CONTINUE_BULLET)
         {
             shoot_control.shoot_mode =SHOOT_READY_BULLET;
@@ -335,6 +349,11 @@ static void shoot_feedback_update(void)
     static fp32 speed_fliter_2 = 0.0f;
     static fp32 speed_fliter_3 = 0.0f;
 
+    //双拨弹轮电机速度滤波变量
+    static fp32 dual_speed_fliter_1 = 0.0f;
+    static fp32 dual_speed_fliter_2 = 0.0f;
+    static fp32 dual_speed_fliter_3 = 0.0f;
+
     //拨弹轮电机速度滤波一下
     static const fp32 fliter_num[3] = {1.725709860247969f, -0.75594777109163436f, 0.030237910843665373f};
 
@@ -343,6 +362,12 @@ static void shoot_feedback_update(void)
     speed_fliter_2 = speed_fliter_3;
     speed_fliter_3 = speed_fliter_2 * fliter_num[0] + speed_fliter_1 * fliter_num[1] + (shoot_control.shoot_motor_measure->speed_rpm * MOTOR_RPM_TO_SPEED) * fliter_num[2];
     shoot_control.speed = speed_fliter_3;
+
+    //双拨弹轮电机速度二阶低通滤波
+    dual_speed_fliter_1 = dual_speed_fliter_2;
+    dual_speed_fliter_2 = dual_speed_fliter_3;
+    dual_speed_fliter_3 = dual_speed_fliter_2 * fliter_num[0] + dual_speed_fliter_1 * fliter_num[1] + (shoot_control.shoot_dual_motor_measure->speed_rpm * MOTOR_RPM_TO_SPEED) * fliter_num[2];
+    shoot_control.dual_speed = dual_speed_fliter_3;
 
     //电机圈数重置， 因为输出轴旋转一圈， 电机轴旋转 36圈，将电机轴数据处理成输出轴数据，用于控制输出轴角度
     if (shoot_control.shoot_motor_measure->ecd - shoot_control.shoot_motor_measure->last_ecd > HALF_ECD_RANGE)
