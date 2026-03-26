@@ -57,6 +57,38 @@ static uint8_t              gimbal_dual_can_send_data[8];
 	
 static CAN_TxHeaderTypeDef  gimbal_dual_pitch_tx_message;
 static uint8_t              gimbal_dual_pitch_can_send_data[8];
+
+typedef enum
+{
+  CHASSIS_M1_MEASURE_INDEX = 0,
+  CHASSIS_M2_MEASURE_INDEX,
+  CHASSIS_M3_MEASURE_INDEX,
+  CHASSIS_M4_MEASURE_INDEX,
+  GIMBAL_YAW_MEASURE_INDEX,
+  GIMBAL_PITCH_MEASURE_INDEX,
+  TRIGGER_MEASURE_INDEX,
+  GIMBAL_DUAL_PITCH_MEASURE_INDEX,
+  GIMBAL_DUAL_YAW_MEASURE_INDEX,
+  TRIGGER_DUAL_MEASURE_INDEX,
+} motor_measure_index_e;
+
+static int8_t get_motor_measure_index(uint16_t std_id)
+{
+  switch (std_id)
+  {
+    case CAN_3508_M1_ID: return CHASSIS_M1_MEASURE_INDEX;
+    case CAN_3508_M2_ID: return CHASSIS_M2_MEASURE_INDEX;
+    case CAN_3508_M3_ID: return CHASSIS_M3_MEASURE_INDEX;
+    case CAN_3508_M4_ID: return CHASSIS_M4_MEASURE_INDEX;
+    case CAN_YAW_MOTOR_ID: return GIMBAL_YAW_MEASURE_INDEX;
+    case CAN_PIT_MOTOR_ID: return GIMBAL_PITCH_MEASURE_INDEX;
+    case CAN_TRIGGER_MOTOR_ID: return TRIGGER_MEASURE_INDEX;
+    case CAN_PIT_1_MOTOR_ID: return GIMBAL_DUAL_PITCH_MEASURE_INDEX;
+    case CAN_YAW_1_MOTOR_ID: return GIMBAL_DUAL_YAW_MEASURE_INDEX;
+    case CAN_TRIGGER_1_MOTOR_ID: return TRIGGER_DUAL_MEASURE_INDEX;
+    default: return -1;
+  }
+}
 	
 /**
   * @brief          hal CAN fifo call back, receive motor data
@@ -90,9 +122,11 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
             case CAN_PIT_1_MOTOR_ID:
 			case CAN_TRIGGER_1_MOTOR_ID:	
 			{
-				static uint8_t i = 0;
-				//get motor id
-				i = rx_header.StdId - CAN_3508_M1_ID;
+        int8_t i = get_motor_measure_index(rx_header.StdId);
+        if (i < 0)
+        {
+          break;
+        }
 				get_motor_measure(&motor_chassis[i], rx_data);
 				detect_hook(CHASSIS_MOTOR1_TOE + i);
 				break;
@@ -148,10 +182,43 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
 void CAN_cmd_gimbal(int16_t yaw, int16_t pitch, int16_t shoot, int16_t rev)
 {
     uint32_t send_mail_box;
+  gimbal_tx_message.IDE = CAN_ID_STD;
+  gimbal_tx_message.RTR = CAN_RTR_DATA;
+  gimbal_tx_message.DLC = 0x08;
+
+  if (CAN_GIMBAL_ALL_ID == 0x2FF)
+  {
+    // 当前单云台实际挂在 second group：ID5=0x209(pitch), ID6=0x20A(yaw), ID7 预留。
+    // 注意 0x2FF 的 DATA[0:1] 对应 0x209，DATA[2:3] 对应 0x20A。
     gimbal_tx_message.StdId = CAN_GIMBAL_ALL_ID;
-    gimbal_tx_message.IDE = CAN_ID_STD;
-    gimbal_tx_message.RTR = CAN_RTR_DATA;
-    gimbal_tx_message.DLC = 0x08;
+    gimbal_can_send_data[0] = (pitch >> 8);
+    gimbal_can_send_data[1] = pitch;
+    gimbal_can_send_data[2] = (yaw >> 8);
+    gimbal_can_send_data[3] = yaw;
+    gimbal_can_send_data[4] = 0;
+    gimbal_can_send_data[5] = 0;
+    gimbal_can_send_data[6] = 0;
+    gimbal_can_send_data[7] = 0;
+    HAL_CAN_AddTxMessage(&GIMBAL_CAN, &gimbal_tx_message, gimbal_can_send_data, &send_mail_box);
+
+    // trigger 仍在第一组 0x207/0x208，补发一帧旧组控制，避免把 shoot 错送到 0x20B。
+    gimbal_dual_tx_message.StdId = CAN_GIMBAL_1_ALL_ID;
+    gimbal_dual_tx_message.IDE = CAN_ID_STD;
+    gimbal_dual_tx_message.RTR = CAN_RTR_DATA;
+    gimbal_dual_tx_message.DLC = 0x08;
+    gimbal_dual_can_send_data[0] = 0;
+    gimbal_dual_can_send_data[1] = 0;
+    gimbal_dual_can_send_data[2] = 0;
+    gimbal_dual_can_send_data[3] = 0;
+    gimbal_dual_can_send_data[4] = (shoot >> 8);
+    gimbal_dual_can_send_data[5] = shoot;
+    gimbal_dual_can_send_data[6] = (rev >> 8);
+    gimbal_dual_can_send_data[7] = rev;
+    HAL_CAN_AddTxMessage(&GIMBAL_CAN, &gimbal_dual_tx_message, gimbal_dual_can_send_data, &send_mail_box);
+  }
+  else
+  {
+    gimbal_tx_message.StdId = CAN_GIMBAL_ALL_ID;
     gimbal_can_send_data[0] = (yaw >> 8);
     gimbal_can_send_data[1] = yaw;
     gimbal_can_send_data[2] = (pitch >> 8);
@@ -161,6 +228,7 @@ void CAN_cmd_gimbal(int16_t yaw, int16_t pitch, int16_t shoot, int16_t rev)
     gimbal_can_send_data[6] = (rev >> 8);
     gimbal_can_send_data[7] = rev;
     HAL_CAN_AddTxMessage(&GIMBAL_CAN, &gimbal_tx_message, gimbal_can_send_data, &send_mail_box);
+  }
 }
 
 /**
@@ -279,19 +347,20 @@ void CAN_cmd_gimbal_dual(int16_t rev1, int16_t reve, int16_t rev, int16_t trigge
 void CAN_cmd_gimbal_dual_pitch(int16_t pitch, int16_t yaw, int16_t rev2, int16_t rev3)
 {
     uint32_t send_mail_box;
-    gimbal_dual_tx_message.StdId = CAN_GIMBAL_1_ALL_ID;
-    gimbal_dual_tx_message.IDE = CAN_ID_STD;
-    gimbal_dual_tx_message.RTR = CAN_RTR_DATA;
-    gimbal_dual_tx_message.DLC = 0x08;
-    gimbal_dual_can_send_data[0] = pitch >> 8;
-    gimbal_dual_can_send_data[1] = pitch;
-    gimbal_dual_can_send_data[2] = yaw >> 8;
-    gimbal_dual_can_send_data[3] = yaw;
-    gimbal_dual_can_send_data[4] = rev2 >> 8;
-    gimbal_dual_can_send_data[5] = rev2;
-    gimbal_dual_can_send_data[6] = rev3 >> 8;
-    gimbal_dual_can_send_data[7] = rev3;
+  gimbal_dual_pitch_tx_message.StdId = CAN_GIMBAL_1_ALL_ID;
+  gimbal_dual_pitch_tx_message.IDE = CAN_ID_STD;
+  gimbal_dual_pitch_tx_message.RTR = CAN_RTR_DATA;
+  gimbal_dual_pitch_tx_message.DLC = 0x08;
+  gimbal_dual_pitch_can_send_data[0] = pitch >> 8;
+  gimbal_dual_pitch_can_send_data[1] = pitch;
+  gimbal_dual_pitch_can_send_data[2] = yaw >> 8;
+  gimbal_dual_pitch_can_send_data[3] = yaw;
+  gimbal_dual_pitch_can_send_data[4] = rev2 >> 8;
+  gimbal_dual_pitch_can_send_data[5] = rev2;
+  gimbal_dual_pitch_can_send_data[6] = 0;
+  gimbal_dual_pitch_can_send_data[7] = 0;
 
+    (void)rev3;
     HAL_CAN_AddTxMessage(&GIMBAL_CAN, &gimbal_dual_pitch_tx_message, gimbal_dual_pitch_can_send_data, &send_mail_box);
 }
 
@@ -355,7 +424,7 @@ const motor_measure_t *get_trigger_motor_measure_point(void)
   */
 const motor_measure_t *get_yaw_gimbal_dual_motor_measure_point(void)
 {
-    return &motor_chassis[7];
+  return &motor_chassis[GIMBAL_DUAL_YAW_MEASURE_INDEX];
 }
 
 /**
@@ -370,7 +439,7 @@ const motor_measure_t *get_yaw_gimbal_dual_motor_measure_point(void)
   */
 const motor_measure_t *get_pitch_gimbal_dual_motor_measure_point(void)
 {
-    return &motor_chassis[8];
+  return &motor_chassis[GIMBAL_DUAL_PITCH_MEASURE_INDEX];
 }
 
 /**
@@ -385,7 +454,7 @@ const motor_measure_t *get_pitch_gimbal_dual_motor_measure_point(void)
   */
 const motor_measure_t *get_trigger_dual_motor_measure_point(void)
 {
-    return &motor_chassis[9];
+  return &motor_chassis[TRIGGER_DUAL_MEASURE_INDEX];
 }
 
 /**

@@ -18,6 +18,7 @@
 
 - 当问题明确是“云台标定检查 / 双 GM6020 标定可行性 / GIMBAL*CALI*\* / 需要输出应改文件与函数列表”时，优先使用 `gimbal-calibration-check` skill。
 - 当问题明确是“子弹发射 / 卡弹 / 误连发 / 摩擦轮 / 拨弹 / 热量限制 / SHOOT\_\* 状态机”时，优先使用 `shoot-bullet-diagnosis` skill。
+- 当问题提到 genuine GM6020、第二组云台 CAN ID、`0x1FE/0x2FE`、`0x209/0x20A/0x20B`、CAN 重复 ID、云台 genuine 文档对照时，也优先触发 `gimbal-calibration-check`，并联动 `gimbal-tuning` 或 `stm32-debugger`。
 - skill 需要与 agent 配合时，优先组合：
   - `gimbal-calibration-check` + `gimbal-tuning`
   - `gimbal-calibration-check` + `stm32-debugger`

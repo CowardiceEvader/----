@@ -22,6 +22,13 @@ argument-hint: "描述你当前的问题、正在看的文件，或直接贴出�
 - 云台零位、标定、回中、限位、IMU/编码器一致性 → `gimbal-tuning`
 - 发射流程、摩擦轮、拨弹、遥控/鼠标触发、热量限制 → `shoot-remote`
 
+## genuine GM6020 快速分诊补充
+
+- 用户一旦提到 `genuine GM6020`、`0x1FE`、`0x2FE`、`0x209`、`0x20A`、`0x20B`、`CAN 重复 ID`、`第二组云台`：
+  - 主 agent 优先选 `gimbal-tuning`
+  - 若同时怀疑 CAN 中断、FIFO、过滤器、发送邮箱、回调不进，再联动 `stm32-debugger`
+- 如果用户明确要求“判断当前双 GM6020 能否标定 / 输出要改哪些文件和函数”，优先建议配合 `gimbal-calibration-check` skill。
+
 ## 约束
 
 - 先分诊，再决定是否调用专项 agent。

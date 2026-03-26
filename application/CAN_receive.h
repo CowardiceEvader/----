@@ -35,16 +35,19 @@ typedef enum
     CAN_3508_M3_ID = 0x203,
     CAN_3508_M4_ID = 0x204,
 
-    CAN_YAW_MOTOR_ID = 0x205,
-    CAN_PIT_MOTOR_ID = 0x206,
-    CAN_TRIGGER_MOTOR_ID = 0x207,
-	CAN_TRIGGER_1_MOTOR_ID = 0x208,
-    CAN_GIMBAL_ALL_ID = 0x1FF,    //for CAN2
+    // 当前工程只有一套主云台标定/控制链在工作，且用户实测生效的是第二组 genuine GM6020 ID。
+    // 因此主云台 yaw/pitch 直接切到 0x20A / 0x209，主控制组使用 0x2FF。
+    CAN_YAW_MOTOR_ID = 0x20A,
+    CAN_PIT_MOTOR_ID = 0x209,
+    CAN_TRIGGER_MOTOR_ID = 0x208,
+	CAN_GIMBAL_ALL_ID = 0x2FF,    //for CAN2, current single-gimbal runtime group
 	
 	
-	CAN_YAW_1_MOTOR_ID = 0x20A,
-	CAN_PIT_1_MOTOR_ID = 0x209,
-	CAN_GIMBAL_1_ALL_ID = 0x2FF,   //for CAN2
+	// 保留旧的第一组 ID，供未接入主循环的 dual/历史链路使用。
+	CAN_YAW_1_MOTOR_ID = 0x205,
+	CAN_PIT_1_MOTOR_ID = 0x206,
+	CAN_TRIGGER_1_MOTOR_ID = 0x207,
+	CAN_GIMBAL_1_ALL_ID = 0x1FF,
 		
 
 } can_msg_id_e;
@@ -61,19 +64,19 @@ typedef struct
 
 
 /**
-  * @brief          send control current of motor (0x205, 0x206, 0x207, 0x208)
-  * @param[in]      yaw: (0x205) 6020 motor control current, range [-30000,30000] 
-  * @param[in]      pitch: (0x206) 6020 motor control current, range [-30000,30000]
-  * @param[in]      shoot: (0x207) 2006 motor control current, range [-10000,10000]
-  * @param[in]      rev: (0x208) reserve motor control current
+  * @brief          send control current of active single-gimbal chain
+  * @param[in]      yaw: active yaw motor control current (current repo runtime ID: 0x20A)
+  * @param[in]      pitch: active pitch motor control current (current repo runtime ID: 0x209)
+  * @param[in]      shoot: trigger motor control current (0x208)
+  * @param[in]      rev: reserve / extra trigger current (0x207 if used)
   * @retval         none
   */
 /**
-  * @brief          发送电机控制电流(0x205,0x206,0x207,0x208)
-  * @param[in]      yaw: (0x205) 6020电机控制电流, 范围 [-30000,30000]
-  * @param[in]      pitch: (0x206) 6020电机控制电流, 范围 [-30000,30000]
-  * @param[in]      shoot: (0x207) 2006电机控制电流, 范围 [-10000,10000]
-  * @param[in]      rev: (0x208) 保留，电机控制电流
+  * @brief          发送当前单云台主链控制电流
+  * @param[in]      yaw: 当前主链 yaw 电机控制电流（运行时 ID: 0x20A）
+  * @param[in]      pitch: 当前主链 pitch 电机控制电流（运行时 ID: 0x209）
+  * @param[in]      shoot: 拨弹电机控制电流（0x208）
+  * @param[in]      rev: 保留/附加拨弹电流（若使用则为 0x207）
   * @retval         none
   */
 extern void CAN_cmd_gimbal(int16_t yaw, int16_t pitch, int16_t shoot, int16_t rev);
@@ -128,13 +131,19 @@ extern void CAN_cmd_gimbal_dual(int16_t rev1, int16_t reve, int16_t rev, int16_t
 
 
 /**
-  * @brief          send control current of motor (0x208, 0x209, 0x206)
-  * @param[in]      pitch: (0x209) 6020 motor control current, range [-30000,30000] 
+  * @brief          send control current of genuine GM6020 group (0x209, 0x20A, 0x20B)
+  * @param[in]      pitch: (0x209) motor control current
+  * @param[in]      yaw:   (0x20A) motor control current
+  * @param[in]      rev2:  (0x20B) reserve / third motor current
+  * @param[in]      rev3:  reserved, genuine GM6020 group DATA[6:7] is unused
   * @retval         none
   */
 /**
-  * @brief          发送电机控制电流(0x205,0x206,0x207,0x208)
-  * @param[in]      pitch: (0x208) 3508电机控制电流, 范围 [-16384,16384]
+  * @brief          发送 genuine GM6020 第二组电机控制电流(0x209,0x20A,0x20B)
+  * @param[in]      pitch: (0x209) 电机控制电流
+  * @param[in]      yaw:   (0x20A) 电机控制电流
+  * @param[in]      rev2:  (0x20B) 第三个电机/保留电流
+  * @param[in]      rev3:  保留，DATA[6:7] 不使用
   * @retval         none
   */
 extern void CAN_cmd_gimbal_dual_pitch(int16_t pitch, int16_t yaw, int16_t rev2, int16_t rev3);

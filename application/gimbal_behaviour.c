@@ -138,18 +138,22 @@
   * @param          校准的步骤 完成一次 加一
   */
 #define gimbal_cali_gyro_judge(gyro, cmd_time, angle_set, angle, ecd_set, ecd, step) \
-    {                                                                                \
-        if ((gyro) < GIMBAL_CALI_GYRO_LIMIT)                                         \
-        {                                                                            \
-            (cmd_time)++;                                                            \
-            if ((cmd_time) > GIMBAL_CALI_STEP_TIME)                                  \
-            {                                                                        \
-                (cmd_time) = 0;                                                      \
-                (angle_set) = (angle);                                               \
-                (ecd_set) = (ecd);                                                   \
-                (step)++;                                                            \
-            }                                                                        \
-        }                                                                            \
+    {                                                                                 \
+        if ((gyro) < GIMBAL_CALI_GYRO_LIMIT && (gyro) > -GIMBAL_CALI_GYRO_LIMIT)     \
+        {                                                                             \
+            (cmd_time)++;                                                             \
+            if ((cmd_time) > GIMBAL_CALI_STEP_TIME)                                   \
+            {                                                                         \
+                (cmd_time) = 0;                                                       \
+                (angle_set) = (angle);                                                \
+                (ecd_set) = (ecd);                                                    \
+                (step)++;                                                             \
+            }                                                                         \
+        }                                                                             \
+        else                                                                          \
+        {                                                                             \
+            (cmd_time) = 0;                                                           \
+        }                                                                             \
     }
 
 /**

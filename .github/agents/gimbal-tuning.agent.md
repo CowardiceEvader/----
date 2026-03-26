@@ -28,6 +28,12 @@ argument-hint: "说明云台问题（如 yaw 漂移、pitch 回零不准、校�
 - `gimbal_mode_change_control_transit`（防突变）
 - `cmd_cali_gimbal_hook` / `set_cali_gimbal_hook`
 - `CAN_cmd_gimbal` 输出电流与方向宏（`YAW_TURN`、`PITCH_TURN`）
+- genuine GM6020 场景下，必须额外核对：
+  - 反馈 ID：`0x205 ~ 0x20B`
+  - 电流控制组 ID：`0x1FE` / `0x2FE`
+  - 电压控制组 ID：`0x1FF` / `0x2FF`
+  - `HAL_CAN_RxFifo0MsgPendingCallback()` 是否把 second-gimbal ID 正确映射到对应 `motor_measure_t`
+  - `CAN_cmd_gimbal_dual_pitch()` 是否真的把 `pitch/yaw/rev2` 发到 second-gimbal 的控制组
 
 ## 项目内优先关注文件
 
@@ -55,7 +61,7 @@ argument-hint: "说明云台问题（如 yaw 漂移、pitch 回零不准、校�
 ## 项目专用关键词路由
 
 - 看到 `GIMBAL_CALI_START_STEP`、`GIMBAL_CALI_END_STEP`、`INIT_YAW_SET`、`INIT_PITCH_SET`、`motor_ecd_to_angle_change`、`absolute_angle_set`、`relative_angle_set`：优先使用本 agent。
-- 看到“回中异常”“零位漂移”“标定失败”“云台抖动”“yaw 反向”“pitch 限位不对”：优先使用本 agent。
+- 看到“回中异常”“零位漂移”“标定失败”“云台抖动”“yaw 反向”“pitch 限位不对”“genuine GM6020”“0x1FE”“0x2FE”“0x20B”：优先使用本 agent。
 - 如果异常根因更像 IMU 中断/DMA 不更新，则建议转 `stm32-debugger`。
 
 ## 约束

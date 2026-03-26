@@ -47,8 +47,15 @@ user-invocable: true
 
 3. **检查 GM6020 反馈与 ID 映射**
    - 核对 `CAN_receive.h` / `CAN_receive.c` 中主云台和第二组云台的 CAN ID。
+   - 对照 genuine GM6020 文档核对以下规则：
+   - 反馈 ID：`0x205 ~ 0x20B`（对应电机 ID 1~7）
+   - 电压控制组 ID：`0x1FF`（ID1~4）、`0x2FF`（ID5~7）
+   - 电流控制组 ID：`0x1FE`（ID1~4）、`0x2FE`（ID5~7）
+   - 反馈帧格式：`0x204 + 驱动器 ID`，数据域包含机械角度、转速、实际转矩电流、温度
+   - 如果用户现场实测与文档不一致（例如当前电机/固件只对 `0x2FF` 有响应），优先以**当前电机真实行为**为准，并把主云台 active ID 改到正在使用的那一组，而不是继续折腾未接入主循环的 dual 结构。
    - 确认电机反馈是否被正确写入对应 `motor_measure_t` 槽位。
    - 如果是 2 个 GM6020 方案，确认是否是“单云台 yaw+pitch”还是“额外一套 dual yaw/pitch”。
+   - 如果 `HAL_CAN_RxFifo0MsgPendingCallback()` 仍使用 `StdId - 0x201` 这种线性偏移映射，要特别警惕 second-gimbal 的语义 ID 和实际槽位错位。
 
 4. **专门判断双 GM6020 标定是否可行**
    - 必查这些信号：
@@ -75,10 +82,31 @@ user-invocable: true
 - `gimbal_behaviour.c` 中双云台模式切换/控制逻辑被注释。
 - `gimbal_task.c` 中双云台反馈/控制链没有真正进入主控制循环。
 - `set_cali_gimbal_dual_hook()` 错误写回主云台结构而不是 dual 结构。
+- genuine GM6020 second-gimbal 发送函数仍沿用错误的组 ID（`0x2FF` 电压控制）或错误的发送 header/data buffer。
 
 只要命中以上任意关键断点，就应明确说明：
 
 > 当前工程虽然保留了双云台/第二组 GM6020 的部分 CAN ID 和结构体痕迹，但**还没有形成完整可标定闭环**。
+
+## genuine GM6020 文档速查（仅保留和本仓库最相关的 CAN 信息）
+
+- 反馈 ID 与驱动器 ID 对应：
+  - ID1~ID4 → `0x205 ~ 0x208`
+  - ID5~ID7 → `0x209 ~ 0x20B`
+- 电流控制时：
+  - 第一组使用 `0x1FE`
+  - 第二组使用 `0x2FE`
+- 电压控制时：
+  - 第一组使用 `0x1FF`
+  - 第二组使用 `0x2FF`
+- 反馈数据域：
+  - `DATA[0:1]` 机械角度 `ecd`
+  - `DATA[2:3]` 转速 `rpm`
+  - `DATA[4:5]` 实际转矩电流
+  - `DATA[6]` 温度
+  - `DATA[7]` 空
+- 文档里明确提示：橙灯每隔 1 秒闪 2 次表示 **CAN 总线上存在重复 ID**。
+- 若当前工程已经去掉第一套云台、只保留一套主云台，而主控制链仍调用 `get_yaw_gimbal_motor_measure_point()` / `get_pitch_gimbal_motor_measure_point()` / `CAN_cmd_gimbal()`，那么**最小可行改法通常是直接改主云台 ID 与主发送组号**，而不是去补 dual 标定流程。
 
 ## 输出格式
 
