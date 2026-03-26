@@ -177,9 +177,10 @@ int16_t shoot_control_loop(void)
     }
     else if (shoot_control.shoot_mode == SHOOT_CONTINUE_BULLET)
     {
-        //设置拨弹轮的拨动速度,并开启堵转反转处理
-        shoot_control.trigger_speed_set = CONTINUE_TRIGGER_SPEED;
-        trigger_motor_turn_back();
+        //右拨杆上拨时直接设置连续拨弹速度，不走堵转检测，确保电机一直转
+        shoot_control.speed_set = CONTINUE_TRIGGER_SPEED;
+        shoot_control.block_time = 0;
+        shoot_control.reverse_time = 0;
     }
     else if(shoot_control.shoot_mode == SHOOT_DONE)
     {
@@ -310,11 +311,6 @@ static void shoot_set_mode(void)
         {
             shoot_control.shoot_mode = SHOOT_CONTINUE_BULLET;
         }
-        //右拨杆上拨，进入连续拨弹模式
-        else if (switch_is_up(shoot_control.shoot_rc->rc.s[0]))
-        {
-            shoot_control.shoot_mode = SHOOT_CONTINUE_BULLET;
-        }
         else if(shoot_control.shoot_mode == SHOOT_CONTINUE_BULLET)
         {
             shoot_control.shoot_mode =SHOOT_READY_BULLET;
@@ -329,6 +325,13 @@ static void shoot_set_mode(void)
             shoot_control.shoot_mode =SHOOT_READY_BULLET;
         }
     }
+
+    //右拨杆上拨，强制进入连续拨弹模式（放在热量限制之后，确保不被热量限制覆盖）
+    if(shoot_control.shoot_mode > SHOOT_READY_FRIC && switch_is_up(shoot_control.shoot_rc->rc.s[0]))
+    {
+        shoot_control.shoot_mode = SHOOT_CONTINUE_BULLET;
+    }
+
     //如果云台状态是 无力状态，就关闭射击
     if (gimbal_cmd_to_shoot_stop())
     {
